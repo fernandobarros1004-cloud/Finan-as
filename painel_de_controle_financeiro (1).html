@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Controle Financeiro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/recharts/umd/Recharts.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-gray-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        function Dashboard() {
+            const [rendaMensal, setRendaMensal] = React.useState(5000);
+            const [gastos, setGastos] = React.useState([
+                { id: 1, desc: 'Aluguel', cat: 'Moradia', valor: 1500 },
+                { id: 2, desc: 'Supermercado', cat: 'Alimentação', valor: 800 },
+            ]);
+            const [novoGasto, setNovoGasto] = React.useState({ desc: '', cat: '', valor: '' });
+
+            // Acessando Recharts com verificação de segurança
+            const { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } = window.Recharts || {};
+
+            const exportarCSV = () => {
+                const cabecalho = ["Descricao", "Categoria", "Valor"];
+                const linhas = gastos.map(g => [g.desc, g.cat, g.valor]);
+                const csvContent = ["\uFEFF" + cabecalho.join(","), ...linhas.map(e => e.join(","))].join("\n");
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.setAttribute("download", "meus_gastos.csv");
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            };
+
+            const totaisPorCategoria = React.useMemo(() => {
+                return gastos.reduce((acc, g) => {
+                    acc[g.cat] = (acc[g.cat] || 0) + Number(g.valor);
+                    return acc;
+                }, {});
+            }, [gastos]);
+
+            const totalGastos = Object.values(totaisPorCategoria).reduce((a, b) => a + b, 0);
+            const saldo = rendaMensal - totalGastos;
+            const dataGrafico = Object.keys(totaisPorCategoria).map((cat) => ({ name: cat, value: totaisPorCategoria[cat] }));
+
+            return (
+                <div className="p-6 max-w-6xl mx-auto text-gray-800">
+                    <header className="mb-8 flex flex-col md:flex-row justify-between items-center gap-4">
+                        <h1 className="text-3xl font-bold flex items-center gap-2">Fluxo Financeiro</h1>
+                        <div className="bg-white p-3 rounded-xl shadow-sm border border-gray-200">
+                            <span className="text-sm font-semibold text-gray-500 mr-2">Renda Mensal (R$):</span>
+                            <input type="number" value={rendaMensal} onChange={(e) => setRendaMensal(Number(e.target.value))} className="w-24 font-bold outline-none" />
+                        </div>
+                    </header>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <section className="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                            <h2 className="text-xl font-semibold mb-4">Novo Lançamento</h2>
+                            <form onSubmit={(e) => {
+                                e.preventDefault();
+                                if (!novoGasto.desc || !novoGasto.cat || !novoGasto.valor) return;
+                                setGastos([...gastos, { ...novoGasto, id: Date.now() }]);
+                                setNovoGasto({ desc: '', cat: '', valor: '' });
+                            }} className="flex gap-2">
+                                <input placeholder="Desc." className="p-2 border rounded flex-1" value={novoGasto.desc} onChange={e => setNovoGasto({...novoGasto, desc: e.target.value})} />
+                                <input placeholder="Cat." className="p-2 border rounded w-24" value={novoGasto.cat} onChange={e => setNovoGasto({...novoGasto, cat: e.target.value})} />
+                                <input type="number" placeholder="Valor" className="p-2 border rounded w-24" value={novoGasto.valor} onChange={e => setNovoGasto({...novoGasto, valor: e.target.value})} />
+                                <button className="bg-blue-600 text-white px-4 rounded hover:bg-blue-700">Adicionar</button>
+                            </form>
+
+                            <div className="mt-8">
+                                <div className="flex justify-between items-center mb-4">
+                                    <h3 className="font-semibold text-gray-600">Histórico</h3>
+                                    <button onClick={exportarCSV} className="text-blue-600 text-sm font-medium">Exportar CSV</button>
+                                </div>
+                                <div className="space-y-2">
+                                    {gastos.map(g => (
+                                        <div key={g.id} className="flex justify-between p-3 border-b">
+                                            <span>{g.desc} <span className="bg-gray-100 px-2 py-0.5 rounded text-xs">{g.cat}</span></span>
+                                            <div className="flex gap-4">
+                                                <span>R$ {Number(g.valor).toFixed(2)}</span>
+                                                <button onClick={() => setGastos(gastos.filter(x => x.id !== g.id))} className="text-red-500">Excluir</button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </section>
+
+                        <section className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                            <h2 className="font-bold mb-4">Distribuição</h2>
+                            {window.Recharts ? (
+                                <div className="h-48">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <PieChart>
+                                            <Pie data={dataGrafico} dataKey="value" innerRadius={40} outerRadius={70}>
+                                                {dataGrafico.map((entry, index) => <Cell key={index} fill={['#3B82F6', '#10B981', '#F59E0B', '#EF4444'][index % 4]} />)}
+                                            </Pie>
+                                            <Tooltip />
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            ) : <p>Carregando gráfico...</p>}
+                            <div className="text-center mt-4">
+                                <p className="text-sm text-gray-500">Saldo Disponível</p>
+                                <p className="text-2xl font-bold text-green-600">R$ {saldo.toFixed(2)}</p>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<Dashboard />);
+    </script>
+</body>
+</html>
